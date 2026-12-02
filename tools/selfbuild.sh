@@ -17,7 +17,20 @@ export PATH="/c/msys64/ucrt64/bin:$PATH"
 grep -q "100_000_000" "$NIMONY_SRC/lib/nifcursors.nim" || { echo "selfbuild: $NIMONY_SRC/lib/nifcursors.nim still has the 1_000_000 token cap" >&2; exit 1; }
 [ -e "$OUT/nc" ] && { echo "selfbuild: $OUT/nc exists; pass a fresh output directory" >&2; exit 1; }
 mkdir -p "$OUT/b" "$OUT/doc"
-cp -r "$NIMONY_SRC"/. "$OUT/b/"
+cp -rL "$NIMONY_SRC"/. "$OUT/b/"
+# ONE directory under ONE name. A root staged from the aowlmony repos keeps the frontend library in `model/` (its own files import
+# `".." / model`), while the hexer imports it under its other directory name (read from the hexer's own sources below). Leaving both
+# names in the tree (a copy or a link) compiles those modules TWICE, as two sets of symbols and types, and then which set a lowering
+# picks is not a function of the sources: the self-build cycled with period 2 instead of reaching a fixed point. So: everything goes
+# through the hexer's name and `model/` is removed.
+FE="$(grep -ohE 'import +"\.\." */ *[a-z]+ */ *\[?[a-z_, ]*typenav' "$ROOT"/src/*.nim | head -1 | sed -E 's#^import +"\.\." */ *([a-z]+).*#\1#')"
+if [ -d "$OUT/b/model" ] && [ -n "$FE" ] && [ "$FE" != model ]; then
+  [ -d "$OUT/b/$FE" ] || cp -r "$OUT/b/model" "$OUT/b/$FE"
+  rm -rf "$OUT/b/model"
+  grep -rlE '"?\.\."? */ *model\b' "$OUT/b" --include=*.nim | while IFS= read -r f; do
+    sed -E -i "s#(\"?\\.\\.\"? */ *)model\\b#\\1$FE#g" "$f"
+  done
+fi
 cp "$ROOT"/src/*.nim "$OUT/b/hexer/"          # overlay OUR lowering passes
 [ -f "$ROOT/src/nim.cfg" ] && cp "$ROOT/src/nim.cfg" "$OUT/b/hexer/"
 [ -f "$ROOT/doc/version.md" ] && cp "$ROOT/doc/version.md" "$OUT/doc/" || echo "dev" > "$OUT/doc/version.md"
