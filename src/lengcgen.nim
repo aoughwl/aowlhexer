@@ -1055,7 +1055,9 @@ proc genStringLit(c: var EContext; dest: var TokenBuf; s: string; info: PackedLi
     ## Short strings (len <= AlwaysAvail) pack all data inline in `bytes`.
     ## Long strings (len > AlwaysAvail) use StaticSlen sentinel in `bytes`
     ## and emit a static LongString const to strLitBuf, referencing it via addr.
-    let alwaysAvail = c.bits div 8 - 1 # 7 on 64-bit, 3 on 32-bit
+    # system's AlwaysAvail is `sizeof(uint) - 1`, and the checker's `uint` is 64-bit on EVERY target
+    # (`--bits:32` narrows pointers only), so literals pack 7 chars whatever `c.bits` says.
+    let alwaysAvail = 7
     let staticSlen = 254'u # StaticSlen sentinel
 
     let bytesField = pool.syms.getOrIncl(StringBytesField)
