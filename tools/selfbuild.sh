@@ -38,7 +38,7 @@ B="$(cd "$OUT/b" && pwd -W 2>/dev/null || pwd)"
 OUTW="$(cd "$OUT" && pwd -W 2>/dev/null || pwd)"
 D="$T/aowlmony/tools/driver"
 (cd "$D" && node driver.js "$B/hexer/hexer.nim" --cwd "$T/aowlmony" --lib "$T/aowlmony/rt/lib" \
-    --path "$B/lib,$B/nimony,$B/models,$B/gear2,$B/hexer" --nc "$OUTW/nc" --exe hexer.exe >"$OUTW/build.log" 2>&1) \
+    --path "$B/lib,$B/${FE:-nimony},$B/models,$B/gear2,$B/hexer" --nc "$OUTW/nc" --exe hexer.exe >"$OUTW/build.log" 2>&1) \
   || { echo "selfbuild failed (see $OUT/build.log)"; tail -8 "$OUT/build.log"; exit 2; }
 cp "$OUT"/nc/hexer/hexer.exe "$OUT/hexer.exe" 2>/dev/null || cp "$(ls "$OUT"/nc/*/hexer.exe | head -1)" "$OUT/hexer.exe"
 echo "built $OUT/hexer.exe"
