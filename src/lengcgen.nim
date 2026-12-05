@@ -1049,15 +1049,40 @@ proc trTypeDecl(c: var EContext; dest: var TokenBuf; n: var Cursor; mode: Traver
   else:
     dest.add dst
 
+var ssoAvailCache = 0  ## the literal packing width, read once per process
+
+proc ssoAlwaysAvail(c: var EContext): int =
+  ## system's `AlwaysAvail` is `sizeof(uint) - 1`, and that `uint` is the type of
+  ## string's `bytes` field AS THE CHECKER EMITTED IT. Read the width from there, so
+  ## literal packing agrees with the system module whatever `int` width the checker
+  ## gave `--bits:32` (`(u 64)` -> 7 chars, `(u 32)` / `(u -1)` at 32 bits -> 3).
+  ## Falls back to the target word when the string type cannot be loaded.
+  if ssoAvailCache > 0: return ssoAvailCache
+  result = c.bits div 8 - 1
+  let res = tryLoadSym(pool.syms.getOrIncl(StringName))
+  if res.status == LacksNothing:
+    var n = asTypeDecl(res.decl).body
+    if n.typeKind == ObjectT:
+      inc n  # (object
+      skip n # inheritance slot
+      let bytesField = pool.syms.getOrIncl(StringBytesField)
+      var iter = initObjFieldIter()
+      while nextField(iter, n):
+        let field = takeLocal(n, SkipFinalParRi)
+        if field.name.kind == SymbolDef and field.name.symId == bytesField and
+           field.typ.typeKind in {IntT, UIntT} and field.typ.firstSon.kind == IntLit:
+          let w = pool.integers[field.typ.firstSon.intId]
+          result = (if w == -1: c.bits else: int(w)) div 8 - 1
+          break
+  ssoAvailCache = result
+
 proc genStringLit(c: var EContext; dest: var TokenBuf; s: string; info: PackedLineInfo) =
   when sso:
     ## Generate an SSO string literal as an oconstr expression.
     ## Short strings (len <= AlwaysAvail) pack all data inline in `bytes`.
     ## Long strings (len > AlwaysAvail) use StaticSlen sentinel in `bytes`
     ## and emit a static LongString const to strLitBuf, referencing it via addr.
-    # system's AlwaysAvail is `sizeof(uint) - 1`, and the checker's `uint` is 64-bit on EVERY target
-    # (`--bits:32` narrows pointers only), so literals pack 7 chars whatever `c.bits` says.
-    let alwaysAvail = 7
+    let alwaysAvail = ssoAlwaysAvail(c)
     let staticSlen = 254'u # StaticSlen sentinel
 
     let bytesField = pool.syms.getOrIncl(StringBytesField)
